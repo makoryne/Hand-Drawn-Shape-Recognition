@@ -1,0 +1,73 @@
+{
+  "model": "baseline_cnn_real_only",
+  "img_size": 32,
+  "best_val_macro_f1": 0.9791304347826086,
+  "test_loss": 0.22919772068659464,
+  "test_accuracy": 0.9166666666666666,
+  "test_macro_f1": 0.9122222222222223,
+  "per_class": {
+    "circle": {
+      "precision": 0.8,
+      "recall": 1.0,
+      "f1-score": 0.8888888888888888,
+      "support": 12.0
+    },
+    "square": {
+      "precision": 0.9230769230769231,
+      "recall": 1.0,
+      "f1-score": 0.96,
+      "support": 12.0
+    },
+    "triangle": {
+      "precision": 1.0,
+      "recall": 0.6666666666666666,
+      "f1-score": 0.8,
+      "support": 12.0
+    },
+    "star": {
+      "precision": 1.0,
+      "recall": 1.0,
+      "f1-score": 1.0,
+      "support": 12.0
+    },
+    "accuracy": 0.9166666666666666,
+    "macro avg": {
+      "precision": 0.9307692307692308,
+      "recall": 0.9166666666666666,
+      "f1-score": 0.9122222222222223,
+      "support": 48.0
+    },
+    "weighted avg": {
+      "precision": 0.9307692307692307,
+      "recall": 0.9166666666666666,
+      "f1-score": 0.9122222222222223,
+      "support": 48.0
+    }
+  },
+  "confusion_matrix": [
+    [
+      12,
+      0,
+      0,
+      0
+    ],
+    [
+      0,
+      12,
+      0,
+      0
+    ],
+    [
+      3,
+      1,
+      8,
+      0
+    ],
+    [
+      0,
+      0,
+      0,
+      12
+    ]
+  ]
+}

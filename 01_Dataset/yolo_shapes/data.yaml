@@ -1,0 +1,6 @@
+path: /content/drive/MyDrive/Project_Deep_Learning/01_Dataset/yolo_shapes
+train: images/train
+val: images/val
+
+nc: 4
+names: ['circle', 'square', 'triangle', 'star']
