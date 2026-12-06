@@ -187,9 +187,32 @@ def predict_cnns(proc_32: Image.Image):
     return base_p, aug_p, base_scores, aug_scores
 
 
-def analyze_with_yolo(image_input, conf_val: float = 0.30):
+def analyze_with_yolo(image_input, conf_val: float = 0.30, skip_yolo: bool = False):
     pil_img = to_rgb(image_input)
     w, h = pil_img.size
+
+    if skip_yolo:
+        dets = [{
+            "idx": 1,
+            "label": "full-image (YOLO skipped)",
+            "conf": 1.0,
+            "box": (0, 0, w, h),
+            "is_fallback": True,
+        }]
+        yolo_html = img_to_html(pil_img, caption="YOLO Skipped — Direct Single-Shape Mode", max_w=460)
+        state = {"img": pil_img, "dets": dets}
+        choices = ["#1: Full Image (Direct CNN Mode)"]
+        bw_html, info_md, b_scores, a_scores = show_selected(state, choices[0])
+        header_md = "**Direct Single-Shape Mode** — bypassed YOLO and classified the full image directly."
+        return (
+            state,
+            yolo_html,
+            header_md,
+            gr.update(choices=choices, value=choices[0], interactive=False),
+            bw_html + f"<br>{info_md}",
+            b_scores,
+            a_scores,
+        )
 
     res = yolo_model.predict(
         source=np.asarray(pil_img),
@@ -211,12 +234,39 @@ def analyze_with_yolo(image_input, conf_val: float = 0.30):
                 "label": CLASSES[cls_id] if 0 <= cls_id < len(CLASSES) else str(cls_id),
                 "conf": conf,
                 "box": (x1, y1, x2, y2),
+                "is_fallback": False,
             })
 
     dets = filter_duplicate_boxes(raw_dets, iou_thresh=0.45)
     dets.sort(key=lambda d: (d["box"][0], d["box"][1]))
     for idx, d in enumerate(dets, start=1):
         d["idx"] = idx
+
+    if len(dets) == 0:
+        dets = [{
+            "idx": 1,
+            "label": "full-image fallback",
+            "conf": 1.0,
+            "box": (0, 0, w, h),
+            "is_fallback": True,
+        }]
+        yolo_html = img_to_html(pil_img, caption="YOLO found 0 boxes — Full-Image Fallback Active", max_w=460)
+        state = {"img": pil_img, "dets": dets}
+        choices = ["#1: Full Image (YOLO Fallback)"]
+        bw_html, info_md, b_scores, a_scores = show_selected(state, choices[0])
+        header_md = (
+            "**YOLO detected 0 objects** — automatically fell back to classifying the full image "
+            "with Baseline CNN vs. CVAE CNN."
+        )
+        return (
+            state,
+            yolo_html,
+            header_md,
+            gr.update(choices=choices, value=choices[0], interactive=False),
+            bw_html + f"<br>{info_md}",
+            b_scores,
+            a_scores,
+        )
 
     vis = pil_img.copy()
     draw = ImageDraw.Draw(vis)
@@ -228,17 +278,6 @@ def analyze_with_yolo(image_input, conf_val: float = 0.30):
     yolo_html = img_to_html(vis, caption=f"YOLO Detected: {len(dets)} object(s)", max_w=460)
     state = {"img": pil_img, "dets": dets}
     choices = [f"#{d['idx']}: {d['label']} ({d['conf']*100:.1f}%)" for d in dets]
-
-    if len(dets) == 0:
-        return (
-            state,
-            yolo_html,
-            "**YOLO detected 0 objects.** Try lowering the confidence threshold.",
-            gr.update(choices=[], value=None, interactive=False),
-            "<p>No object selected.</p>",
-            None,
-            None,
-        )
 
     first = choices[0]
     bw_html, info_md, b_scores, a_scores = show_selected(state, first)
@@ -273,8 +312,11 @@ def show_selected(state, choice: str):
 
     x1, y1, x2, y2 = det["box"]
     w, h = state["img"].size
-    pad = int(max(x2 - x1, y2 - y1) * 0.08) + 2
-    crop = state["img"].crop((max(0, x1 - pad), max(0, y1 - pad), min(w, x2 + pad), min(h, y2 + pad)))
+    if det.get("is_fallback"):
+        crop = state["img"]
+    else:
+        pad = int(max(x2 - x1, y2 - y1) * 0.08) + 2
+        crop = state["img"].crop((max(0, x1 - pad), max(0, y1 - pad), min(w, x2 + pad), min(h, y2 + pad)))
 
     proc_32 = preprocess_bw_32(crop, size=IMG_SIZE)
     base_p, aug_p, b_scores, a_scores = predict_cnns(proc_32)
@@ -287,8 +329,13 @@ def show_selected(state, choice: str):
         max_w=160,
         pixelated=True,
     )
+    yolo_part = (
+        f"**Mode:** `{det['label']}` | "
+        if det.get("is_fallback")
+        else f"**YOLO:** `{det['label']}` ({det['conf']*100:.1f}%) | "
+    )
     info_md = (
-        f"**YOLO:** `{det['label']}` ({det['conf']*100:.1f}%) | "
+        f"{yolo_part}"
         f"**Baseline CNN:** `{b_lbl}` ({np.max(base_p)*100:.1f}%) | "
         f"**CVAE CNN:** `{a_lbl}` ({np.max(aug_p)*100:.1f}%)"
     )
@@ -310,12 +357,14 @@ def make_tab(is_paint: bool):
                     type="pil",
                     canvas_size=(760, 420),
                     height=460,
-                    brush=gr.Brush(default_size=4, colors=["#000000"], color_mode="fixed"),
+                    brush=gr.Brush(default_size=7, colors=["#000000"], color_mode="fixed"),
                 )
             else:
                 inp = gr.Image(label="Upload Image", type="pil", height=420)
 
-            conf = gr.Slider(0.10, 0.90, value=0.30, step=0.05, label="YOLO Confidence Threshold")
+            with gr.Row():
+                conf = gr.Slider(0.10, 0.90, value=0.30, step=0.05, label="YOLO Confidence Threshold")
+                skip_yolo = gr.Checkbox(value=False, label="Skip YOLO (Single-Shape Mode)")
             btn = gr.Button("Analyze", variant="primary")
             yolo_view = gr.HTML("<p>YOLO bounding boxes will appear here.</p>")
 
@@ -327,7 +376,7 @@ def make_tab(is_paint: bool):
             aug_lbl = gr.Label(num_top_classes=4, label="Real + CVAE Augmented CNN")
 
     outs = [state, yolo_view, status_md, selector, bw_info_view, base_lbl, aug_lbl]
-    btn.click(fn=analyze_with_yolo, inputs=[inp, conf], outputs=outs)
+    btn.click(fn=analyze_with_yolo, inputs=[inp, conf, skip_yolo], outputs=outs)
     selector.change(fn=on_select_change, inputs=[state, selector], outputs=[bw_info_view, base_lbl, aug_lbl])
 
 
