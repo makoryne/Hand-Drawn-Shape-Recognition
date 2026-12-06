@@ -12,6 +12,7 @@ Because the real dataset is compact (**384 images**), the project focuses on get
 * **Shared Soft-Grayscale Preprocessing (`preprocess_bw_32`):** Divides by a Gaussian-blurred background to remove shadows and uneven lighting, crops tightly around strokes (`12%` padding), stretches contrast (`2nd–92nd` percentile), resizes to $32 \times 32$, and enhances contrast ($\times 1.6$) while preserving anti-aliased stroke edges.
 * **Generative Data Augmentation (`CVAE`):** A Conditional VAE (`latent_dim = 24`) trained on the 288 real training images generates class-conditioned $32 \times 32$ variations. Generated samples are filtered by pixel standard deviation ($\ge 0.02$), keeping 288 clean synthetic images (`576` total training images).
 * **Multi-Shape Detection (`YOLOv8n`):** Fine-tuned on 200 synthetic multi-shape canvases ($416 \times 416$, 2–4 non-overlapping shapes per canvas) for 35 epochs, achieving **`0.998` mAP50** (`0.838` mAP50-95, `0.985` precision, `1.000` recall) on synthetic validation.
+* **Single-Shape Fallback & Skip-YOLO Mode:** You can check **Skip YOLO (Single-Shape Mode)** to classify a single drawn or uploaded shape directly with both CNNs, and if YOLO detects 0 boxes, the app automatically falls back to full-image classification.
 
 ### Classification Benchmark (Unseen Held-Out Test Set — 48 Real Images)
 
